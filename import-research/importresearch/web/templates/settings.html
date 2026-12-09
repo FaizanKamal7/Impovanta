@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+{% set sc = cfg.scoring %}
+<div class="page-head">
+  <h1>Settings</h1>
+  <p class="muted">Defaults come from <code>config/settings.yaml</code>.
+    {% if has_overrides %}<b>You have saved changes on top of the defaults.</b>{% else %}No changes saved — the defaults apply.{% endif %}</p>
+</div>
+
+<form method="post" action="/settings" class="settings">
+  <section class="card">
+    <h2>Keywords</h2>
+    <p class="small muted">One amazon.de search per line.</p>
+    <textarea name="keywords" rows="12">{{ cfg.keywords | join('\n') }}</textarea>
+    <div class="form-grid">
+      <label>Products per keyword <input name="products_per_keyword" inputmode="numeric" value="{{ cfg.collect_products.products_per_keyword }}"></label>
+      <label>Critical reviews per product <input name="max_reviews_per_product" inputmode="numeric" value="{{ cfg.collect_reviews.max_reviews_per_product }}"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Scoring weights <span class="small muted" data-weight-sum></span></h2>
+    <p class="small muted">Points out of 100. If they don't add up to 100 the score is normalised.</p>
+    <div class="form-grid">
+      {% for f in FACTORS %}
+        <label>{{ FACTOR_LABELS[f] }} <input name="weight_{{ f }}" inputmode="decimal" data-weight value="{{ sc.weights[f] }}"></label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Thresholds</h2>
+    <div class="form-grid">
+      <label>Landed cost multiple <input name="th_landed_cost_multiple" inputmode="decimal" value="{{ sc.thresholds.landed_cost_multiple }}"><span class="hint">landed cost × this ≤ selling price</span></label>
+      <label>Max packed weight (kg) <input name="th_max_packed_weight_kg" inputmode="decimal" value="{{ sc.thresholds.max_packed_weight_kg }}"></label>
+      <label>Min suppliers <input name="th_min_suppliers" inputmode="numeric" value="{{ sc.thresholds.min_suppliers }}"></label>
+      <label>Max supplier MOQ <input name="th_max_supplier_moq" inputmode="numeric" value="{{ sc.thresholds.max_supplier_moq }}"></label>
+      <label>Dominant brand share <input name="th_dominant_brand_share" inputmode="decimal" value="{{ sc.thresholds.dominant_brand_share }}"><span class="hint">0.5 = one brand with ≥ 50% of a keyword's ratings</span></label>
+      <label>Shortlist size <input name="shortlist_size" inputmode="numeric" value="{{ sc.shortlist_size }}"></label>
+      <label>Manual review flag at score <input name="review_flag_score" inputmode="decimal" value="{{ sc.review_flag_score }}"></label>
+      <label>Score for missing data (0–1) <input name="unknown_factor_score" inputmode="decimal" value="{{ sc.unknown_factor_score }}"></label>
+      <label class="check full"><input type="checkbox" name="exclude_unknown_filters" {% if sc.exclude_unknown_filters %}checked{% endif %}>
+        Exclude products while a hard filter has no data (strict mode)</label>
+    </div>
+    <p class="small muted">Restricted-category terms and factor curves are edited in <code>config/settings.yaml</code>.</p>
+  </section>
+
+  <section class="card">
+    <h2>Spending approval for weekly runs</h2>
+    <p class="small muted">Maximum USD each <em>scheduled</em> run may spend. 0 = scheduled runs spend nothing and stop with
+      “Needs approval”; you can still start them with “Run now” and approve a budget there.</p>
+    <div class="form-grid">
+      {% for j in paid_jobs %}
+        <label>{{ titles[j] }} (USD/week) <input name="budget_{{ j }}" inputmode="decimal" value="{{ cfg.approval.scheduled_budget_usd.get(j, 0) }}"></label>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Review analysis (Claude API)</h2>
+    <div class="form-grid">
+      <label>Model
+        <select name="llm_model">{% for m in models %}<option {% if cfg.analyse_reviews.model == m %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+        <span class="hint">claude-haiku-5-5 costs about 1/40 of claude-opus-5-5</span>
+      </label>
+      <label>Effort
+        <select name="llm_effort">{% for e in ['low', 'medium', 'high'] %}<option {% if cfg.analyse_reviews.effort == e %}selected{% endif %}>{{ e }}</option>{% endfor %}</select>
+      </label>
+    </div>
+  </section>
+
+  <div class="actions sticky-actions">
+    <button class="btn primary" type="submit">Save settings</button>
+  </div>
+</form>
+
+<form method="post" action="/settings/reset" class="inline-form" data-confirm="Drop all saved changes and use config/settings.yaml again?">
+  <button class="btn danger" type="submit">Reset to defaults</button>
+</form>
+{% endblock %}

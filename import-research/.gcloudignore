@@ -1,0 +1,9 @@
+.env
+.env.*
+.git
+data/
+deploy/gcp/config.env
+**/__pycache__
+.pytest_cache
+.venv
+venv

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Jobs</h1>
+  <p class="muted">Weekly pipeline: collect products → collect reviews → analyse reviews → score products.
+    Paid jobs never spend more than the budget you approve.</p>
+</div>
+
+<section class="cards" data-poll-jobs="/api/jobs">
+{% for j in jobs %}
+  {% set r = j.last %}
+  <article class="card job" data-job="{{ j.name }}">
+    <div class="card-head">
+      <h2>{{ j.title }}</h2>
+      <span class="badge status-{{ r.status if r else 'never' }}" data-f="status">{{ r.status if r else 'never run' }}</span>
+    </div>
+    <p class="muted small">{{ j.description }}</p>
+
+    <div class="progress" aria-hidden="true"><div class="bar status-{{ r.status if r else 'never' }}" data-f="bar" style="width: {{ r.pct if r else 0 }}%"></div></div>
+    <div class="progress-text small" data-f="progress">{{ r.progress if r else '—' }}</div>
+
+    <dl class="meta">
+      <div><dt>Last run</dt><dd data-f="started">{{ r.started if r else '—' }}</dd></div>
+      <div><dt>Duration</dt><dd data-f="duration">{{ r.duration if r else '—' }}</dd></div>
+      <div><dt>Cost</dt><dd data-f="cost">{{ r.cost if r else '—' }}</dd></div>
+      <div><dt>Trigger</dt><dd data-f="trigger">{{ r.trigger if r else '—' }}</dd></div>
+    </dl>
+
+    <div class="error-box small" data-f="error" {% if not (r and r.error) %}hidden{% endif %}>{{ r.error if r else '' }}</div>
+
+    <details class="log-details">
+      <summary>Log tail</summary>
+      <pre class="log" data-f="log">{{ r.log_tail if r and r.log_tail else 'No log yet.' }}</pre>
+    </details>
+
+    <div class="actions">
+      <span class="small muted">
+        {% if j.paid %}Next run est. <b>{{ j.estimate.usd | usd }}</b> · weekly budget {{ j.scheduled_budget | usd }}{% else %}Free{% endif %}
+      </span>
+      <a class="btn" href="/runs?job={{ j.name }}">History</a>
+      <button class="btn primary" type="button" data-open-dialog="dlg-{{ j.name }}" data-f="runbtn"
+              {% if r and r.active %}disabled{% endif %}>Run now</button>
+    </div>
+
+    <dialog id="dlg-{{ j.name }}">
+      <form method="post" action="/jobs/{{ j.name }}/run" class="stack">
+        <h3>Run “{{ j.title }}” now?</h3>
+        {% if j.paid %}
+          <p>Estimated cost: <b>{{ j.estimate.usd | usd }}</b> for {{ j.estimate.what }}.</p>
+          <label>Approve spending up to (USD)
+            <input type="number" name="budget_usd" step="0.01" min="0" max="500"
+                   value="{{ '%.2f' | format(j.suggested) }}" required data-estimate="{{ j.estimate.usd }}">
+          </label>
+          <p class="small muted">The job checks the estimate against this budget before it starts and stops
+            once real spending (Apify / Anthropic) reaches it. Nothing is ordered or published.</p>
+          <p class="small warn" data-budget-warning hidden>This budget is below the estimate — the job will stop with “Needs approval” without spending anything.</p>
+        {% else %}
+          <p>This job is free ({{ j.estimate.what }}).</p>
+        {% endif %}
+        <input type="hidden" name="confirm" value="yes">
+        <div class="actions">
+          <button class="btn" type="button" data-close-dialog>Cancel</button>
+          <button class="btn primary" type="submit">{{ 'Approve and run' if j.paid else 'Run' }}</button>
+        </div>
+      </form>
+    </dialog>
+  </article>
+{% endfor %}
+</section>
+{% endblock %}

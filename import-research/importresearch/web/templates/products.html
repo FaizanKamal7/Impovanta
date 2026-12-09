@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Products{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Products</h1>
+  {% if latest %}
+    <p class="muted">Scores from {{ latest.week }} (run <a href="/runs/{{ latest.run_id }}">{{ latest.run_id }}</a>, {{ latest.created_at | dt }}).
+      ★ = weekly shortlist (top {{ counts.shortlist }}) · ⚑ = score 70+, review manually · ? = factor uses a neutral score until you add data.</p>
+  {% endif %}
+</div>
+
+{% if not latest %}
+  <div class="card">
+    <p>No scores yet ({{ total_products }} products in the database). Run <b>Score products</b> on the
+      <a href="/jobs">Jobs</a> page — it is free.</p>
+  </div>
+{% else %}
+<nav class="tabs">
+  {% for key, label in [("shortlist", "Shortlist"), ("flagged", "Flagged 70+"), ("ranked", "Ranked"), ("excluded", "Excluded"), ("all", "All")] %}
+    <a href="?view={{ key }}&keyword={{ keyword | urlencode }}&q={{ q | urlencode }}" class="{{ 'active' if view == key else '' }}">{{ label }} <span class="count">{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+
+<form method="get" class="filters">
+  <input type="hidden" name="view" value="{{ view }}">
+  <label>Keyword
+    <select name="keyword"><option value="">All</option>
+      {% for k in keywords %}<option {% if keyword == k %}selected{% endif %}>{{ k }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Search <input name="q" value="{{ q }}" placeholder="title, brand or ASIN"></label>
+  <button class="btn primary" type="submit">Filter</button>
+</form>
+
+<div class="table-wrap">
+<table class="table products">
+  <thead>
+    <tr>
+      <th>#</th><th>Product</th><th class="num">Price</th><th class="num">Score</th>
+      {% for f in FACTORS %}<th class="num factor-h" title="{{ FACTOR_LABELS[f] }}">{{ FACTOR_LABELS[f] }}</th>{% endfor %}
+      <th>Reasons</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="{{ 'excluded' if r.excluded else '' }}">
+      <td class="nowrap">
+        {% if r.excluded %}<span class="badge status-failed" title="Excluded by a hard filter">out</span>{% else %}{{ r.rank }}{% endif %}
+        {% if r.shortlisted %}<span class="star" title="Weekly shortlist">★</span>{% endif %}
+        {% if r.flagged %}<span class="flag" title="Score 70+: manual review">⚑</span>{% endif %}
+      </td>
+      <td class="product-cell">
+        <a href="/products/{{ r.asin }}">{{ r.title[:90] }}{% if r.title|length > 90 %}…{% endif %}</a>
+        <div class="small muted">{{ r.brand or 'no brand' }} · {{ r.keyword }} · {{ r.asin }}</div>
+        {% if r.excluded %}
+          <div class="small fail-text">
+            {% for fl in r.filters if fl.status == 'fail' %}{{ FILTER_LABELS[fl.name] }}: {{ fl.reason }}{% if not loop.last %}; {% endif %}{% endfor %}
+          </div>
+        {% endif %}
+      </td>
+      <td class="num nowrap">{{ '€%.2f' | format(r.price_eur) if r.price_eur is not none else '—' }}</td>
+      <td class="num"><span class="score {{ 'hi' if r.total >= 70 else 'mid' if r.total >= 50 else 'lo' }}">{{ '%.1f' | format(r.total) }}</span></td>
+      {% for f in FACTORS %}
+        {% set fr = r.factors[f] %}
+        <td class="num" title="{{ fr.reason }}">
+          <span class="chip s{{ (fr.score * 4) | round(0, 'floor') | int }}">{{ '%.2f' | format(fr.score) }}</span>{% if not fr.known %}<sup class="muted">?</sup>{% endif %}
+        </td>
+      {% endfor %}
+      <td>
+        <details class="reasons">
+          <summary>Why</summary>
+          <ul>
+            {% for f in FACTORS %}{% set fr = r.factors[f] %}
+              <li><b>{{ FACTOR_LABELS[f] }}</b> {{ '%.2f' | format(fr.score) }} × {{ fr.weight }}: {{ fr.reason }}</li>
+            {% endfor %}
+          </ul>
+        </details>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="13" class="muted">No products in this view.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

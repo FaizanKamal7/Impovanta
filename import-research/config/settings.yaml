@@ -1,0 +1,123 @@
+# import-research configuration (defaults).
+#
+# The dashboard's Settings page stores your changes in the database as overrides on
+# top of this file (Cloud Run containers cannot write files). "Reset to defaults" on
+# the Settings page drops the overrides and this file applies again.
+# No secrets in here: API keys and passwords come from environment variables only.
+
+keywords:
+  - Kulturbeutel Herren
+  - Werkzeugtasche
+  - Werkzeuggürtel
+  - Angeltasche
+  - Hunde Autositzbezug
+  - Fahrradtasche Gepäckträger
+  - Aufbewahrungskorb
+  - Hundeleine
+  - Kofferraum Organizer
+  - Lochwand Haken
+
+# ---------------------------------------------------------------- spending approval
+# A paid job never spends more than its approved budget.
+# - "Run now" in the dashboard: you approve a budget in the confirmation dialog.
+# - Scheduled (weekly) runs: the budget below. 0 = scheduled runs of this job spend
+#   nothing and end with "Needs approval". Raise it on the Settings page to approve.
+# - Command line: pass --approve-budget USD.
+approval:
+  scheduled_budget_usd:
+    collect_products: 0
+    collect_reviews: 0
+    analyse_reviews: 0
+
+# ---------------------------------------------------------------- jobs
+collect_products:
+  actor: junglee/amazon-crawler
+  products_per_keyword: 10
+  # Used for the up-front estimate; the job also reads the real cost from Apify.
+  est_cost_per_1000_results_usd: 3.0
+  est_cost_per_run_usd: 0.05
+  timeout_minutes: 45
+
+collect_reviews:
+  actor: junglee/amazon-reviews-scraper
+  max_reviews_per_product: 15
+  star_filter: [oneStar, twoStar, threeStar]   # critical reviews only
+  batch_size: 20                               # products per Apify run
+  refresh_after_days: 30                       # skip products whose reviews are newer
+  est_cost_per_1000_reviews_usd: 3.0
+  est_cost_per_run_usd: 0.02
+  timeout_minutes: 30
+
+analyse_reviews:
+  # Claude model for grouping complaints into themes. claude-opus-5-5 gives the best
+  # grouping; claude-haiku-5-5 costs about 1/40 as much if you want to save money.
+  model: claude-opus-5-5
+  effort: low                 # low | medium | high
+  min_reviews: 3              # skip products with fewer critical reviews
+  max_reviews_per_product: 60 # most helpful/recent first
+  max_themes: 6
+  # A product is (re-)analysed only when it has critical reviews newer than its last analysis.
+  # USD per million tokens, used for the cost estimate and the live cost counter.
+  price_per_mtok:
+    claude-opus-5-5: {input: 4.0, output: 20.0}
+    claude-sonnet-5-5: {input: 2.0, output: 10.0}
+    claude-haiku-5-5: {input: 0.10, output: 0.50}
+  est_output_tokens_per_product: 2500
+
+# ---------------------------------------------------------------- scoring model
+scoring:
+  # Points out of 100 (normalised if they do not add up to exactly 100).
+  weights:
+    demand: 20
+    margin: 20
+    quality_gap: 15
+    competition: 15
+    seasonality: 10
+    ease_of_import: 10
+    size_weight: 5
+    price_band: 5
+
+  shortlist_size: 10          # the weekly shortlist is always the top N
+  review_flag_score: 70       # products at or above this are flagged for manual review
+  unknown_factor_score: 0.5   # factor score used while its data is missing
+  exclude_unknown_filters: false  # true = a hard filter with missing data excludes the product
+
+  thresholds:
+    landed_cost_multiple: 3.0      # landed cost x 3 <= typical selling price
+    max_packed_weight_kg: 3.0
+    min_suppliers: 3               # suppliers with MOQ <= max_supplier_moq
+    max_supplier_moq: 300
+    dominant_brand_share: 0.5      # one brand holding >= 50% of a keyword's ratings = dominant
+
+  factors:
+    demand:          {ratings_for_full_score: 5000}       # log scale, product's ratings count
+    margin:          {zero_at_multiple: 2.0, full_at_multiple: 5.0}  # selling price / landed cost
+    quality_gap:     {critical_share_for_full: 0.25}      # share of 1-3 star ratings
+    competition:     {median_ratings_for_zero: 10000}     # median ratings in the keyword, log scale
+    ease_of_import:  {suppliers_for_full: 6}
+    size_weight:     {full_at_kg: 1.0, zero_at_kg: 3.0}
+    price_band:      {min_eur: 20, max_eur: 60, zero_below_eur: 10, zero_above_eur: 90}
+
+  # Hard filter "restricted category": case-insensitive regular expressions matched
+  # against title + category. A hit excludes the product; override per product in
+  # the dashboard ("cleared" / "excluded"). These are a first pass, not legal advice.
+  restricted_terms:
+    electrical_or_batteries:
+      ['akku', 'batterie', '\bbatter(y|ies)\b', '\bled\b', '\busb\b', 'elektrisch', 'ladeger',
+       'ladekabel', 'bluetooth', 'solar', '\blampe', 'leuchte', '\bstrom', 'netzteil']
+    cosmetics:
+      ['kosmetik(?!tasche|beutel|koffer|box|organizer|etui)', 'creme\b', 'serum\b', 'shampoo',
+       'parfum', 'make-?up(?!\s*(tasche|bag|organizer|pinsel))', 'lotion\b', 'lippenstift']
+    food:
+      ['lebensmittel', 'nahrungs', '\bsnacks?\b', '\b(hunde|katzen|tier|vogel|fisch|pferde)futter',
+       'trockenfutter', 'nassfutter', 'leckerli', '\btee\b', 'kaffee(?!maschine)']
+    food_contact:
+      ['brotdose', 'lunchbox', 'trinkflasche', '\bflasche\b', '\bbecher\b', 'geschirr', 'besteck',
+       '\btassen?\b', 'schneidebrett', 'vorratsdose', 'frischhalte', 'backform', 'küchenhelfer',
+       'lebensmittelecht', '\bnapf\b', 'futternapf']
+    toys_or_children:
+      ['spielzeug', '\bbaby', 'für kinder', '\bkids?\b', '\btoys?\b', 'kinderwagen', 'kindersitz',
+       'schnuller', 'kleinkind']
+    ppe_or_medical:
+      ['schutzbrille', 'handschuh', 'atemschutz', '\bffp\d', 'warnweste', 'schutzausrüstung',
+       'medizin', 'orthop', 'therapeut', '\bhelm\b', 'gehörschutz', 'knieschoner', 'bandage']

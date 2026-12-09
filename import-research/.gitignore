@@ -1,0 +1,18 @@
+# secrets
+.env
+.env.*
+!.env.example
+deploy/gcp/config.env
+*.pem
+*-key.json
+credentials*.json
+
+# data (your research data stays local)
+data/
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

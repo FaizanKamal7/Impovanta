@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ p.asin }}{% endblock %}
+{% macro review(r) %}
+  <li class="review">
+    <div class="review-head"><span class="stars">{{ '★' * (r.rating or 0) }}{{ '☆' * (5 - (r.rating or 0)) }}</span>
+      <b>{{ r.title }}</b> <span class="small muted">{{ r.review_date }}{% if r.verified %} · verified{% endif %}{% if r.variant %} · {{ r.variant }}{% endif %}</span></div>
+    <p>{{ r.text }}</p>
+  </li>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <p><a href="/products">← Products</a></p>
+  <h1>{{ p.title }}</h1>
+  <p class="muted">{{ p.brand or 'no brand' }} · {{ p.keyword }} · {{ p.category }} ·
+    <a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.asin }} on amazon.de ↗</a></p>
+  <p>
+    <b>{{ '€%.2f' | format(p.price_eur) if p.price_eur is not none else 'no price' }}</b> ·
+    {{ p.stars or '—' }} stars · {{ '{:,}'.format(p.ratings_count) if p.ratings_count else '—' }} ratings
+  </p>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Score {% if score %}<span class="score {{ 'hi' if score.total >= 70 else 'mid' if score.total >= 50 else 'lo' }}">{{ '%.1f' | format(score.total) }}</span>{% endif %}</h2>
+    {% if not score %}
+      <p class="muted">Not scored yet. Run <b>Score products</b>.</p>
+    {% else %}
+      <p class="small muted">{{ score.week }} ·
+        {% if score.excluded %}<span class="badge status-failed">excluded</span>
+        {% else %}rank {{ score.rank }}{% if score.shortlisted %} · ★ shortlist{% endif %}{% if score.flagged %} · ⚑ review manually{% endif %}{% endif %}</p>
+      <div class="table-wrap">
+      <table class="table compact">
+        <thead><tr><th>Factor</th><th class="num">Weight</th><th class="num">Score</th><th class="num">Points</th><th>Reason</th></tr></thead>
+        <tbody>
+        {% for f in FACTORS %}{% set fr = score.factors[f] %}
+          <tr><td>{{ FACTOR_LABELS[f] }}</td><td class="num">{{ fr.weight }}</td>
+            <td class="num"><span class="chip s{{ (fr.score * 4) | round(0, 'floor') | int }}">{{ '%.2f' | format(fr.score) }}</span></td>
+            <td class="num">{{ '%.1f' | format(fr.score * fr.weight) }}</td>
+            <td class="small {{ 'muted' if not fr.known else '' }}">{{ fr.reason }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <h3>Hard filters</h3>
+      <ul class="filters-list">
+        {% for fl in score.filters %}
+          <li><span class="badge filter-{{ fl.status }}">{{ fl.status }}</span> <b>{{ FILTER_LABELS[fl.name] }}</b> <span class="small">{{ fl.reason }}</span></li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </section>
+
+  <section class="card" id="inputs">
+    <h2>Manual inputs</h2>
+    <p class="small muted">For factors without a data source yet. Leave a field empty if unknown.</p>
+    <form method="post" action="/products/{{ p.asin }}/inputs" class="form-grid">
+      <label>Landed cost per unit (EUR)
+        <input name="landed_cost_eur" inputmode="decimal" value="{{ inputs.landed_cost_eur if inputs.landed_cost_eur is not none else '' }}">
+        <span class="hint">product + freight + duty + VAT-free costs to your warehouse. Rule: × {{ thresholds.landed_cost_multiple }} ≤ selling price</span>
+      </label>
+      <label>Packed weight (kg)
+        <input name="packed_weight_kg" inputmode="decimal" value="{{ inputs.packed_weight_kg if inputs.packed_weight_kg is not none else '' }}">
+        <span class="hint">max {{ thresholds.max_packed_weight_kg }} kg</span>
+      </label>
+      <label>Suppliers with MOQ ≤ {{ thresholds.max_supplier_moq }}
+        <input name="supplier_count" inputmode="numeric" value="{{ inputs.supplier_count if inputs.supplier_count is not none else '' }}">
+        <span class="hint">need ≥ {{ thresholds.min_suppliers }} (e.g. from Alibaba / 1688)</span>
+      </label>
+      <label>EU anti-dumping duty
+        <select name="anti_dumping_duty">
+          <option value="" {% if inputs.anti_dumping_duty is none %}selected{% endif %}>not checked</option>
+          <option value="no" {% if inputs.anti_dumping_duty == false %}selected{% endif %}>no duty</option>
+          <option value="yes" {% if inputs.anti_dumping_duty == true %}selected{% endif %}>duty applies</option>
+        </select>
+        <span class="hint">check the HS code in EU TARIC</span>
+      </label>
+      <label>Seasonality
+        {% set s = inputs.seasonality|float if inputs.seasonality is not none else none %}
+        <select name="seasonality">
+          <option value="" {% if s is none %}selected{% endif %}>unknown</option>
+          {% for v, label in [(1.0, "1.0 steady all year"), (0.7, "0.7 mild peaks"), (0.4, "0.4 clear season"), (0.1, "0.1 only a few weeks")] %}
+            <option value="{{ v }}" {% if s is not none and (s - v)|abs < 0.01 %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+          {% if s is not none and s not in [1.0, 0.7, 0.4, 0.1] %}<option value="{{ s }}" selected>{{ s }}</option>{% endif %}
+        </select>
+        <span class="hint">e.g. from Google Trends</span>
+      </label>
+      <label>Restricted category check
+        <select name="restricted">
+          {% for v, label in [("auto", "automatic (keyword check)"), ("ok", "cleared by me"), ("excluded", "exclude")] %}
+            <option value="{{ v }}" {% if (inputs.restricted or 'auto') == v %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="full">Notes <textarea name="notes" rows="3">{{ inputs.notes or '' }}</textarea></label>
+      <div class="full actions">
+        <button class="btn primary" type="submit">Save inputs</button>
+      </div>
+    </form>
+    <form method="post" action="/jobs/score_products/run" class="inline-form">
+      <input type="hidden" name="confirm" value="yes">
+      <input type="hidden" name="back" value="/products/{{ p.asin }}">
+      <button class="btn" type="submit">Re-score all products (free)</button>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Critical reviews by complaint theme <span class="muted small">({{ review_count }} reviews)</span></h2>
+  {% if not themes %}
+    <p class="muted">Not analysed yet{% if review_count < 3 %} (fewer than 3 critical reviews){% endif %}. Run <b>Analyse reviews</b>.</p>
+  {% endif %}
+  {% for t in themes %}
+    <details class="theme" {% if loop.index <= 2 %}open{% endif %}>
+      <summary>
+        <span class="theme-name">{{ t.theme }}</span>
+        <span class="badge {{ 'filter-pass' if t.fixable else 'filter-unknown' }}">{{ 'fixable' if t.fixable else 'not fixable' }}</span>
+        <span class="small muted">{{ t.review_count }} reviews · {{ '%.0f' | format(t.share * 100) }}% of {{ t.reviews_analysed }} analysed</span>
+      </summary>
+      <p class="small">{{ t.description }}</p>
+      {% if t.fixable and t.fix_idea %}<p class="small fix-idea"><b>Fix idea:</b> {{ t.fix_idea }}</p>{% endif %}
+      <ul class="reviews">{% for r in grouped[t.id] %}{{ review(r) }}{% endfor %}</ul>
+    </details>
+  {% endfor %}
+  {% if unthemed %}
+    <details class="theme" {% if not themes %}open{% endif %}>
+      <summary><span class="theme-name">{{ 'No specific complaint / not grouped' if themes else 'All critical reviews' }}</span>
+        <span class="small muted">{{ unthemed|length }} reviews</span></summary>
+      <ul class="reviews">{% for r in unthemed %}{{ review(r) }}{% endfor %}</ul>
+    </details>
+  {% endif %}
+</section>
+{% endblock %}

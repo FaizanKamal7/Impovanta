@@ -1,0 +1,83 @@
+# Local setup: Postgres + dashboard + worker (+ one service per job for command-line runs).
+#   docker compose up -d --build                      start db, dashboard, worker
+#   docker compose run --rm seed                      load data/seed/*.csv
+#   docker compose run --rm score_products            run a job from the command line
+#   docker compose run --rm collect_products --approve-budget 2   paid job, $2 approved
+# Secrets come from .env (never committed). Ports are bound to localhost only.
+
+name: import-research
+
+x-app: &app
+  build: .
+  image: import-research:local
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://ir:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/importresearch
+    LAUNCHER: local
+    SEED_DIR: /app/data/seed
+  volumes:
+    - ./data/seed:/app/data/seed:ro
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-job: &job
+  <<: *app
+  profiles: ["jobs"]
+  command: ["--trigger", "cli"]
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ir
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: importresearch
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ir -d importresearch"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  dashboard:
+    <<: *app
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "importresearch.worker"]
+    restart: unless-stopped
+
+  seed:
+    <<: *app
+    profiles: ["tools"]
+    command: ["python", "-m", "importresearch.seed"]
+
+  tests:
+    <<: *app
+    profiles: ["tools"]
+    depends_on: []
+    command: ["pytest", "-q"]
+
+  collect_products:
+    <<: *job
+    entrypoint: ["python", "-m", "importresearch.runner", "collect_products"]
+  collect_reviews:
+    <<: *job
+    entrypoint: ["python", "-m", "importresearch.runner", "collect_reviews"]
+  analyse_reviews:
+    <<: *job
+    entrypoint: ["python", "-m", "importresearch.runner", "analyse_reviews"]
+  score_products:
+    <<: *job
+    entrypoint: ["python", "-m", "importresearch.runner", "score_products"]
+
+volumes:
+  pgdata:

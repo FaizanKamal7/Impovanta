@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Import Research</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+{% if user %}
+<header class="topbar">
+  <a class="brand" href="/jobs">Import&nbsp;Research</a>
+  <nav>
+    {% for href, label in [("/jobs", "Jobs"), ("/runs", "Run history"), ("/products", "Products"), ("/settings", "Settings")] %}
+      <a href="{{ href }}" class="{{ 'active' if active == href else '' }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <form method="post" action="/logout" class="logout"><button class="btn link" type="submit">Log out</button></form>
+</header>
+{% endif %}
+<main>
+  {% for f in flashes %}<div class="flash {{ f.kind }}">{{ f.text }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

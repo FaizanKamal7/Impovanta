@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Run history{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Run history</h1></div>
+
+<form method="get" class="filters">
+  <label>Job
+    <select name="job"><option value="">All</option>
+      {% for j in jobs %}<option value="{{ j }}" {% if filters.job == j %}selected{% endif %}>{{ titles[j] }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Status
+    <select name="status"><option value="">All</option>
+      {% for s in statuses %}<option {% if filters.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Trigger
+    <select name="trigger"><option value="">All</option>
+      {% for t in triggers %}<option {% if filters.trigger == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="date_from" value="{{ filters.date_from }}"></label>
+  <label>To <input type="date" name="date_to" value="{{ filters.date_to }}"></label>
+  <button class="btn primary" type="submit">Filter</button>
+  <a class="btn" href="/runs">Reset</a>
+</form>
+
+<div class="table-wrap">
+<table class="table">
+  <thead><tr>
+    <th>#</th><th>Job</th><th>Status</th><th>Trigger</th><th>Created</th><th>Duration</th>
+    <th>Progress</th><th class="num">Cost</th><th class="num">Budget</th><th>Error</th>
+  </tr></thead>
+  <tbody>
+  {% for r in runs %}
+    <tr>
+      <td><a href="/runs/{{ r.id }}">{{ r.id }}</a></td>
+      <td>{{ titles.get(r.job_name, r.job_name) }}</td>
+      <td><span class="badge status-{{ r.status }}">{{ r.status }}</span></td>
+      <td>{{ r.trigger }}</td>
+      <td class="nowrap">{{ r.created }}</td>
+      <td class="nowrap">{{ r.duration }}</td>
+      <td class="nowrap">{{ r.progress }}</td>
+      <td class="num">{{ r.cost }}</td>
+      <td class="num">{{ r.budget }}</td>
+      <td class="error-cell" title="{{ r.error }}">{{ r.error[:90] }}{% if r.error|length > 90 %}…{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="10" class="muted">No runs match these filters.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

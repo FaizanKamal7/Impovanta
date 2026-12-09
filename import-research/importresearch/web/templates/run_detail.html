@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p><a href="/runs">← Run history</a></p>
+  <h1>Run {{ run.id }} · {{ title }}</h1>
+</div>
+<article class="card" data-poll-run="/api/runs/{{ run.id }}" data-active="{{ 'yes' if run.active else 'no' }}">
+  <div class="card-head">
+    <span class="badge status-{{ run.status }}" data-f="status">{{ run.status }}</span>
+  </div>
+  <div class="progress"><div class="bar status-{{ run.status }}" data-f="bar" style="width: {{ run.pct }}%"></div></div>
+  <div class="progress-text small" data-f="progress">{{ run.progress }}</div>
+  <dl class="meta">
+    <div><dt>Trigger</dt><dd>{{ run.trigger }}</dd></div>
+    <div><dt>Created</dt><dd>{{ run.created }}</dd></div>
+    <div><dt>Started</dt><dd data-f="started">{{ run.started }}</dd></div>
+    <div><dt>Finished</dt><dd data-f="finished">{{ run.finished }}</dd></div>
+    <div><dt>Duration</dt><dd data-f="duration">{{ run.duration }}</dd></div>
+    <div><dt>Cost</dt><dd data-f="cost">{{ run.cost }}</dd></div>
+    <div><dt>Approved budget</dt><dd>{{ run.budget }}</dd></div>
+  </dl>
+  <div class="error-box" data-f="error" {% if not run.error %}hidden{% endif %}>{{ run.error }}</div>
+  <h3>Log tail</h3>
+  <pre class="log tall" data-f="log">{{ run.log_tail or 'No log yet.' }}</pre>
+</article>
+{% endblock %}
